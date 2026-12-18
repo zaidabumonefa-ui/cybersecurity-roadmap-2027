@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>خريطة طريق الأمن السيبراني 2027</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Tajawal', sans-serif; background-color: #f3f4f6; }
+        .timeline-line { position: absolute; right: 24px; top: 0; bottom: 0; width: 4px; background: #e5e7eb; z-index: 0; }
+        .completed .timeline-dot { background-color: #10b981; border-color: #10b981; }
+        .completed .timeline-card { border-right: 4px solid #10b981; background-color: #ecfdf5; }
+
+        /* ارتفاع تلقائي بلا قصّ: 0fr -> 1fr بدل max-height ثابت */
+        .details { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.35s ease; }
+        .details.open { grid-template-rows: 1fr; }
+        .details > .details-inner { overflow: hidden; min-height: 0; }
+
+        /* المهمة المنجزة: شطب + تهدئة اللون */
+        .task.done .task-text { text-decoration: line-through; color: #94a3b8; }
+
+        @media (prefers-reduced-motion: reduce) {
+            .details, .timeline-dot, .timeline-card, #progress-bar, .month-fill, .task-text { transition: none !important; }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white p-6 shadow-lg">
+        <div class="max-w-4xl mx-auto">
+            <h1 class="text-3xl font-bold mb-2">🛡️ خريطة طريق: من الصفر إلى SOC Analyst</h1>
+            <p class="text-slate-400">الفترة: يناير – يونيو 2027 | الهدف: وظيفة مبتدئة أو تدريب أمني</p>
+            
+            <!-- Progress Bar -->
+            <div class="mt-6">
+                <div class="flex justify-between text-sm mb-1 gap-2">
+                    <span>نسبة الإنجاز العامة <span id="progress-count" class="text-slate-400">(0/0)</span></span>
+                    <span id="progress-text">0%</span>
+                </div>
+                <div class="w-full bg-slate-700 rounded-full h-3">
+                    <div id="progress-bar" class="bg-emerald-500 h-3 rounded-full transition-all duration-500" style="width: 0%"
+                         role="progressbar" aria-label="نسبة الإنجاز العامة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto p-4 mt-6 space-y-8">
+
+        <!-- Monthly Timeline -->
+        <section>
+            <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                    <span>📅</span> الجدول الشهري التفاعلي
+                </h2>
+                <button id="reset-btn" type="button"
+                        class="text-xs font-bold text-slate-500 hover:text-red-600 bg-white border border-slate-200 rounded-lg px-3 py-1.5 shadow-sm transition-colors">
+                    ↺ إعادة تعيين تقدم المتعلم الحالي
+                </button>
+            </div>
+
+            <!-- Profiles toolbar: كل متعلم له تقدمه المحفوظ -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 mb-3 flex flex-wrap items-center gap-2">
+                <label for="profile-select" class="text-sm font-bold text-slate-600">👤 المتعلّم:</label>
+                <select id="profile-select"
+                        class="text-sm font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 cursor-pointer max-w-[13rem]"></select>
+                <button id="new-profile-btn" type="button"
+                        class="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-3 py-1.5 transition-colors">
+                    ＋ متعلم جديد
+                </button>
+                <button id="delete-profile-btn" type="button" title="حذف المتعلم الحالي"
+                        class="text-xs font-bold text-slate-500 hover:text-red-600 bg-white hover:bg-red-50 border border-slate-200 rounded-lg px-3 py-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                    🗑 حذف
+                </button>
+            </div>
+
+            <details id="sync-panel" class="bg-white rounded-xl shadow-sm border border-slate-200 mb-4">
+                <summary class="cursor-pointer text-sm font-bold text-slate-600 p-3 select-none">
+                    🔄 نقل التقدم بين الأجهزة (رمز المزامنة)
+                </summary>
+                <div class="px-4 pb-4 space-y-3">
+                    <div>
+                        <label for="sync-code-out" class="block text-xs text-slate-500 mb-1">
+                            رمز تقدم "<span id="sync-profile-name">أنا</span>" — انسخه لاستعادة تقدمك على جهاز أو متصفح آخر
+                        </label>
+                        <div class="flex gap-2">
+                            <input id="sync-code-out" readonly dir="ltr"
+                                   class="flex-1 min-w-0 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700">
+                            <button id="copy-code-btn" type="button"
+                                    class="text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg px-3 py-1.5 transition-colors">
+                                نسخ
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="sync-code-in" class="block text-xs text-slate-500 mb-1">استعادة تقدم: الصق رمزاً هنا</label>
+                        <div class="flex gap-2">
+                            <input id="sync-code-in" dir="ltr" autocomplete="off" spellcheck="false" placeholder="v1-..."
+                                   class="flex-1 min-w-0 text-sm font-mono bg-white border border-slate-200 rounded-lg px-2 py-1.5">
+                            <button id="import-btn" type="button"
+                                    class="text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 rounded-lg px-3 py-1.5 transition-colors">
+                                استعادة
+                            </button>
+                        </div>
+                    </div>
+                    <p id="sync-msg" class="text-xs text-slate-500" role="status" aria-live="polite"></p>
+                </div>
+            </details>
+
+            <p class="text-sm text-gray-500 mb-4">
+                علّم ✔ على كل مهمة تنجزها — يُحفظ تقدم كل متعلّم تلقائياً في هذا المتصفح. اضغط على دائرة الشهر لتحديد كل مهامه أو إلغائها.
+            </p>
+            <div class="relative pr-12" id="timeline-container">
+                <div class="timeline-line"></div>
+                <!-- Months will be injected here by JS -->
+            </div>
+        </section>
+
+        <!-- Weekly Routine -->
+        <section class="bg-white rounded-xl shadow-md p-6 border-r-4 border-blue-500">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2"><span>⏱️</span> الروتين الأسبوعي المقترح (14 ساعة)</h2>
+            <div class="grid md:grid-cols-2 gap-4 text-sm">
+                <div class="bg-blue-50 p-3 rounded-lg"><strong>الاثنين:</strong> ساعتان (نظرية + تدوين ملاحظات)</div>
+                <div class="bg-blue-50 p-3 rounded-lg"><strong>الثلاثاء:</strong> ساعتان (مختبر عملي)</div>
+                <div class="bg-blue-50 p-3 rounded-lg"><strong>الأربعاء:</strong> ساعتان (نظرية + بطاقات مراجعة)</div>
+                <div class="bg-blue-50 p-3 rounded-lg"><strong>الخميس:</strong> ساعتان (TryHackMe / LetsDefend)</div>
+                <div class="bg-blue-50 p-3 rounded-lg"><strong>الجمعة:</strong> ساعة (مراجعة خفيفة أو راحة)</div>
+                <div class="bg-blue-50 p-3 rounded-lg"><strong>السبت:</strong> 3 ساعات (مشروع أو تقرير)</div>
+                <div class="bg-blue-50 p-3 rounded-lg md:col-span-2"><strong>الأحد:</strong> ساعتان (مراجعة أسبوعية + تقديم وظائف من أبريل)</div>
+            </div>
+            <p class="mt-4 text-sm text-gray-600 bg-yellow-50 p-3 rounded border border-yellow-200">💡 القاعدة الذهبية: 60% تطبيق عملي، 40% نظرية.</p>
+        </section>
+
+        <!-- Projects -->
+        <section class="bg-white rounded-xl shadow-md p-6 border-r-4 border-purple-500">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2"><span>🚀</span> مشاريع الملف الشخصي (Portfolio)</h2>
+            <ul class="space-y-3 text-sm">
+                <li class="flex gap-3"><span class="text-purple-600 font-bold">1.</span> مختبر منزلي (Windows Server AD + Ubuntu + Attack Machine) مع رسم معماري.</li>
+                <li class="flex gap-3"><span class="text-purple-600 font-bold">2.</span> تقرير تحليل شبكة (pcap) باستخدام Wireshark ووصف الأنشطة المشبوهة.</li>
+                <li class="flex gap-3"><span class="text-purple-600 font-bold">3.</span> مختبر كشف SIEM: جمع سجلات Sysmon وإنشاء 3 قواعد كشف موثقة.</li>
+                <li class="flex gap-3"><span class="text-purple-600 font-bold">4.</span> تحليل رسالة تصيّد (تفكيك الرأس، الروابط، والمرفقات بأمان).</li>
+                <li class="flex gap-3"><span class="text-purple-600 font-bold">5.</span> ملف حوادث: 3 حوادث من منصات تدريبية مع خطوات التحليل والتوصيات.</li>
+            </ul>
+            <p class="mt-4 text-xs text-gray-500">* انشر كل مشروع في GitHub مع ملف README قصير بالعربية والإنجليزية.</p>
+        </section>
+
+        <!-- Certifications -->
+        <section class="bg-white rounded-xl shadow-md p-6 border-r-4 border-emerald-500">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2"><span>📜</span> الشهادات والميزانية</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-right">
+                    <thead class="bg-gray-100 text-gray-700">
+                        <tr><th class="p-2 rounded-r">الشهادة</th><th class="p-2">التوقيت</th><th class="p-2 rounded-l">ملاحظة</th></tr>
+                    </thead>
+                    <tbody class="divide-y">
+                        <tr><td class="p-2 font-medium">CompTIA Security+</td><td class="p-2">مايو</td><td class="p-2 text-emerald-700">الأهم للوزن الوظيفي (استثمر هنا)</td></tr>
+                        <tr><td class="p-2 font-medium">Microsoft SC-900</td><td class="p-2">مارس/أبريل</td><td class="p-2">اختيارية وسريعة، تلمع في السيرة</td></tr>
+                        <tr><td class="p-2 font-medium">TryHackMe SOC Level 1</td><td class="p-2">أبريل-يونيو</td><td class="p-2">المهارة أهم من الشهادة هنا</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="text-center p-6 text-gray-500 text-sm mt-8">
+        <p>تم التوليد لمساعدتك في رحلتك. ابدأ من يناير 2027، والاستمرارية هي المفتاح! 🔑</p>
+    </footer>
+
+    <script>
+        // كل عنصر صار قائمة مهام قابلة للتأشير (ما عدا المصادر فهي للاطلاع)
+        const roadmapData = [
+            {
+                month: "يناير",
+                title: "أساسيات ICT وفهم الإنترنت",
+                learn: ["مكونات الحاسوب", "نموذج OSI", "TCP/IP", "عنونة IP", "DNS", "HTTP", "المصطلحات التقنية"],
+                resources: "Cisco Networking Academy (Computer Hardware/Networking Basics)، Google IT Support.",
+                practice: ["تثبيت VirtualBox", "تشغيل Ubuntu", "بناء دفتر ملاحظات رقمي"],
+                goals: ["شرح ماذا يحدث عند فتح موقع إلكتروني", "إتقان 20 مصطلحاً أساسياً"]
+            },
+            {
+                month: "فبراير",
+                title: "الشبكات وأنظمة التشغيل",
+                learn: ["Subnetting", "Router", "Switch", "أوامر Linux", "أساسيات Windows", "Active Directory"],
+                resources: "Cisco NetAcad، OverTheWire Bandit، Microsoft Learn.",
+                practice: ["بناء مختبر منزلي (Ubuntu + Windows)", "تمارين Cisco Packet Tracer", "تحليل ملف Wireshark أولي"],
+                goals: ["إتقان 50 أمر Linux عملياً", "تشغيل شبكة صغيرة داخل Packet Tracer"]
+            },
+            {
+                month: "مارس",
+                title: "أساسيات الأمن السيبراني",
+                learn: ["مثلث CIA", "التهديدات والثغرات", "التشفير", "إدارة الهوية", "نطاقات Security+ الأولى"],
+                resources: "Professor Messer (YouTube)، TryHackMe Pre Security، Google Cybersecurity Cert.",
+                practice: ["غرف TryHackMe المجانية", "تجهيز مختبر SIEM مبدئي"],
+                goals: ["اختبار تجريبي بنسبة 70%+ في النطاقات 1-3", "قرار نهائي بخصوص الشهادات"]
+            },
+            {
+                month: "أبريل",
+                title: "الدفاع والمراقبة (SOC) + بدء التقديم",
+                learn: ["عمليات SOC", "SIEM (Splunk/Elastic)", "قراءة السجلات", "MITRE ATT&CK", "الاستجابة للحوادث"],
+                resources: "TryHackMe SOC Level 1، LetsDefend (مجاني)، تدريبات Splunk.",
+                practice: ["مختبر Sysmon مع Splunk/Elastic", "كتابة 3 قواعد كشف", "توثيق 3 حوادث افتراضية"],
+                goals: ["سيرة ذاتية وملف LinkedIn جاهزان", "بدء التقديم على الوظائف (5 تقديمات أسبوعياً)"]
+            },
+            {
+                month: "مايو",
+                title: "تعميق المهارات وشهادة Security+",
+                learn: ["العمليات الأمنية (Security+)", "إدارة البرامج والمخاطر", "تحليل التصيد"],
+                resources: "Professor Messer، اختبارات Jason Dion التجريبية (Udemy).",
+                practice: ["تمارين تحليل حركة الشبكة", "محاكاة هجمات AD واكتشافها في المختبر"],
+                goals: ["حجز امتحان Security+", "اجتياز Security+ (بعد ضمان 80%+ في الاختبارات التجريبية)"]
+            },
+            {
+                month: "يونيو",
+                title: "التوظيف والمقابلات",
+                learn: ["أسئلة مقابلات SOC L1", "كتابة التقارير الأمنية", "الإنجليزية المهنية"],
+                resources: "GitHub، LinkedIn، منصات التوظيف (Bayt, Wuzzuf, Naukrigulf).",
+                practice: ["إنهاء المشاريع ونشرها", "مقابلات تجريبية", "التطبيق المكثف (10-15 أسبوعياً)"],
+                goals: ["مقابلات فعلية", "الحصول على عرض عمل أو تدريب"]
+            }
+        ];
+
+        const STORAGE_KEY = 'cyberRoadmapV2';           // كل المتعلمين
+        const LEGACY_TASK_KEY = 'cyberRoadmapTasks';    // نسخة سابقة: متعلم واحد
+        const LEGACY_MONTH_KEY = 'cyberRoadmapProgress';// نسخة أقدم: أشهر منجزة
+        const DEFAULT_PROFILE = 'أنا';
+
+        const container = document.getElementById('timeline-container');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+        const progressCount = document.getElementById('progress-count');
+        const resetBtn = document.getElementById('reset-btn');
+        const profileSelect = document.getElementById('profile-select');
+        const newProfileBtn = document.getElementById('new-profile-btn');
+        const deleteProfileBtn = document.getElementById('delete-profile-btn');
+        const copyCodeBtn = document.getElementById('copy-code-btn');
+        const importBtn = document.getElementById('import-btn');
+        const syncCodeOut = document.getElementById('sync-code-out');
+        const syncCodeIn = document.getElementById('sync-code-in');
+        const syncMsg = document.getElementById('sync-msg');
+        const syncProfileName = document.getElementById('sync-profile-name');
+
+        // ---------- المهام ----------
+        function tasksOf(monthIndex) {
+            const m = roadmapData[monthIndex];
+            return [
+                ...m.learn.map((text, i) => ({ id: `${monthIndex}-learn-${i}`, type: 'learn', text })),
+                ...m.practice.map((text, i) => ({ id: `${monthIndex}-practice-${i}`, type: 'practice', text })),
+                ...m.goals.map((text, i) => ({ id: `${monthIndex}-goal-${i}`, type: 'goal', text }))
+            ];
+        }
+
+        const allTasks = roadmapData.map((_, i) => tasksOf(i));
+        const flatTaskIds = allTasks.flat().map(t => t.id);
+        const validTaskIds = new Set(flatTaskIds);
+        const totalTasks = flatTaskIds.length;
+
+        // ---------- الحالة (متعدد المتعلمين) ----------
+        function sanitizeDone(arr) {
+            return new Set(Array.isArray(arr) ? arr.filter(id => typeof id === 'string' && validTaskIds.has(id)) : []);
+        }
+
+        function loadState() {
+            // 1) الصيغة الجديدة
+            try {
+                const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                if (raw && Array.isArray(raw.profiles) && raw.profiles.length) {
+                    const seen = new Set();
+                    const list = [];
+                    raw.profiles.forEach(p => {
+                        if (!p || typeof p.name !== 'string') return;
+                        const name = p.name.trim().slice(0, 30);
+                        if (!name || seen.has(name)) return;
+                        seen.add(name);
+                        list.push({ name, done: sanitizeDone(p.done) });
+                    });
+                    if (list.length) {
+                        let idx = list.findIndex(p => p.name === raw.active);
+                        if (idx < 0) idx = 0;
+                        return { profiles: list, activeIndex: idx };
+                    }
+                }
+            } catch (e) { /* بيانات تالفة أو تخزين معطّل */ }
+
+            // 2) ترحيل النسخ القديمة إلى ملف "أنا"
+            const first = { name: DEFAULT_PROFILE, done: new Set() };
+            try {
+                const oldTasks = JSON.parse(localStorage.getItem(LEGACY_TASK_KEY));
+                if (Array.isArray(oldTasks)) {
+                    first.done = sanitizeDone(oldTasks);
+                    return { profiles: [first], activeIndex: 0 };
+                }
+                const oldMonths = JSON.parse(localStorage.getItem(LEGACY_MONTH_KEY));
+                if (Array.isArray(oldMonths)) {
+                    oldMonths.forEach(mi => {
+                        if (Number.isInteger(mi) && allTasks[mi]) allTasks[mi].forEach(t => first.done.add(t.id));
+                    });
+                }
+            } catch (e) { /* تجاهل */ }
+            return { profiles: [first], activeIndex: 0 };
+        }
+
+        const loaded = loadState();
+        let profiles = loaded.profiles;
+        let activeIndex = loaded.activeIndex;
+        let completed = profiles[activeIndex].done; // Set لمهام المتعلم الحالي
+
+        function currentProfile() { return profiles[activeIndex]; }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    active: currentProfile().name,
+                    profiles: profiles.map(p => ({ name: p.name, done: [...p.done] }))
+                }));
+                localStorage.removeItem(LEGACY_TASK_KEY);
+                localStorage.removeItem(LEGACY_MONTH_KEY);
+            } catch (e) { /* وضع خاص/حصة ممتلئة — نتجاهل بهدوء */ }
+        }
+
+        // ---------- رمز المزامنة (57 بت -> ~11 حرفاً) ----------
+        function encodeProgress(set) {
+            const bytes = [];
+            for (let i = 0; i < flatTaskIds.length; i += 8) {
+                let b = 0;
+                for (let j = 0; j < 8 && i + j < flatTaskIds.length; j++) {
+                    if (set.has(flatTaskIds[i + j])) b |= 1 << j;
+                }
+                bytes.push(b);
+            }
+            let bin = '';
+            bytes.forEach(b => { bin += String.fromCharCode(b); });
+            return 'v1-' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodeProgress(code) {
+            if (typeof code !== 'string') return null;
+            const clean = code.trim();
+            if (!clean.startsWith('v1-')) return null;
+            const payload = clean.slice(3);
+            if (!/^[A-Za-z0-9_-]+$/.test(payload)) return null;
+            try {
+                const bin = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+                if (bin.length !== Math.ceil(flatTaskIds.length / 8)) return null;
+                const set = new Set();
+                for (let i = 0; i < flatTaskIds.length; i++) {
+                    if (bin.charCodeAt(Math.floor(i / 8)) & (1 << (i % 8))) set.add(flatTaskIds[i]);
+                }
+                return set;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // ---------- الأقسام المفتوحة ----------
+        const openMonths = new Set(roadmapData.length ? [0] : []);
+
+        // ---------- الرسم ----------
+        function taskGroup(label, accent, ids, checkedIds, itemClass) {
+            return `<div>
+                <div class="font-bold mb-2 ${accent}">${label}</div>
+                <div class="space-y-1.5">
+                    ${ids.map(({ id, text }) => `
+                        <label class="task flex items-start gap-2.5 cursor-pointer rounded-lg px-2.5 py-1.5 transition-colors ${itemClass}">
+                            <input type="checkbox" class="task-check mt-0.5 w-4 h-4 accent-emerald-600 shrink-0 cursor-pointer"
+                                   data-task="${id}" ${checkedIds.has(id) ? 'checked' : ''}>
+                            <span class="task-text text-gray-700 leading-relaxed transition-colors">${text}</span>
+                        </label>`).join('')}
+                </div>
+            </div>`;
+        }
+
+        function renderTimeline() {
+            let html = '<div class="timeline-line"></div>';
+
+            roadmapData.forEach((m, mi) => {
+                const isOpen = openMonths.has(mi);
+                const learnIds = m.learn.map((text, i) => ({ id: `${mi}-learn-${i}`, text }));
+                const practiceIds = m.practice.map((text, i) => ({ id: `${mi}-practice-${i}`, text }));
+                const goalIds = m.goals.map((text, i) => ({ id: `${mi}-goal-${i}`, text }));
+
+                html += `
+                <div class="relative mb-8 timeline-item" data-month="${mi}">
+                    <button type="button" data-action="toggle-month" data-index="${mi}"
+                            class="timeline-dot absolute right-0 top-0 w-12 h-12 rounded-full border-4 border-white bg-slate-300 flex items-center justify-center font-bold text-white shadow-md z-10 cursor-pointer transition-colors"
+                            aria-pressed="false">${mi + 1}</button>
+                    <div class="timeline-card mr-12 bg-white p-5 rounded-lg shadow-md border-r-4 border-slate-300 transition-all">
+                        <button type="button" data-action="toggle-details" data-index="${mi}"
+                                class="w-full flex justify-between items-start gap-3 cursor-pointer text-right bg-transparent border-0 p-0"
+                                aria-expanded="${isOpen}" aria-controls="details-${mi}">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-1 rounded">${m.month}</span>
+                                    <span class="month-count text-xs font-bold text-slate-400">0/${allTasks[mi].length}</span>
+                                </div>
+                                <h3 class="text-lg font-bold mt-1 text-slate-800">${m.title}</h3>
+                                <div class="month-bar mt-2 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                                    <div class="month-fill h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <svg class="w-5 h-5 text-slate-400 transform transition-transform shrink-0"
+                                 id="arrow-${mi}" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                                 style="transform: ${isOpen ? 'rotate(180deg)' : 'rotate(0deg)'}" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                        </button>
+                        <div class="details${isOpen ? ' open' : ''}" id="details-${mi}" aria-hidden="${!isOpen}">
+                            <div class="details-inner">
+                                <div class="pt-4 space-y-4 text-sm">
+                                    ${taskGroup('📚 ماذا تتعلم', 'text-blue-700', learnIds, completed, 'bg-slate-50 hover:bg-slate-100')}
+                                    <div>
+                                        <div class="font-bold text-purple-700 mb-1">🔗 المصادر</div>
+                                        <p class="text-gray-700 leading-relaxed">${m.resources}</p>
+                                    </div>
+                                    ${taskGroup('🛠️ التطبيق', 'text-emerald-700', practiceIds, completed, 'bg-slate-50 hover:bg-slate-100')}
+                                    ${taskGroup('🎯 المحطة', 'text-yellow-700', goalIds, completed, 'bg-yellow-50 border border-yellow-200 hover:bg-yellow-100')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            });
+
+            container.innerHTML = html;
+            refresh();
+        }
+
+        // ---------- واجهة المتعلمين ----------
+        function renderProfileSelect() {
+            profileSelect.innerHTML = '';
+            profiles.forEach((p, i) => {
+                const opt = document.createElement('option');
+                opt.value = String(i);
+                opt.textContent = `${p.name} (${p.done.size})`;
+                profileSelect.appendChild(opt);
+            });
+            profileSelect.value = String(activeIndex);
+            deleteProfileBtn.disabled = profiles.length <= 1;
+            deleteProfileBtn.title = profiles.length <= 1 ? 'لا يمكن حذف المتعلم الوحيد' : `حذف "${currentProfile().name}"`;
+        }
+
+        // ---------- التحديث بدون إعادة رسم (يحافظ على الحركة والتمرير) ----------
+        function refresh() {
+            let totalDone = 0;
+
+            roadmapData.forEach((m, mi) => {
+                const item = container.querySelector(`.timeline-item[data-month="${mi}"]`);
+                if (!item) return;
+
+                const tasks = allTasks[mi];
+                const done = tasks.filter(t => completed.has(t.id)).length;
+                const all = done === tasks.length;
+                const pct = tasks.length ? done / tasks.length : 0;
+                totalDone += done;
+
+                item.classList.toggle('completed', all);
+
+                const dot = item.querySelector('.timeline-dot');
+                dot.textContent = all ? '✓' : String(mi + 1);
+                dot.setAttribute('aria-pressed', String(all));
+                dot.title = all ? `إلغاء تحديد كل مهام ${m.month}` : `تحديد كل مهام ${m.month} كمُنجزة`;
+                dot.setAttribute('aria-label', `${m.month}: ${done} من ${tasks.length} مهمة — ${all ? 'اضغط لإلغاء تحديد الكل' : 'اضغط لتحديد الكل'}`);
+                // حلقة تقدم حول الرقرة عند الإنجاز الجزئي
+                dot.style.background = (done > 0 && !all)
+                    ? `conic-gradient(#10b981 ${Math.round(pct * 360)}deg, #cbd5e1 0deg)`
+                    : '';
+
+                const count = item.querySelector('.month-count');
+                count.textContent = `${done}/${tasks.length}`;
+                count.classList.toggle('text-emerald-600', all);
+                item.querySelector('.month-fill').style.width = (pct * 100).toFixed(1) + '%';
+            });
+
+            // مزامنة شكل المهام مع مربعات الاختيار
+            container.querySelectorAll('.task').forEach(label => {
+                const cb = label.querySelector('.task-check');
+                label.classList.toggle('done', cb.checked);
+            });
+
+            const percent = totalTasks ? Math.round((totalDone / totalTasks) * 100) : 0;
+            progressBar.style.width = percent + '%';
+            progressBar.setAttribute('aria-valuenow', String(percent));
+            progressText.textContent = percent + '%';
+            progressCount.textContent = `(${totalDone}/${totalTasks})`;
+
+            // واجهة المتعلم ورمز المزامنة
+            renderProfileSelect();
+            syncCodeOut.value = encodeProgress(completed);
+            syncProfileName.textContent = currentProfile().name;
+        }
+
+        function syncInputs() {
+            container.querySelectorAll('.task-check').forEach(cb => {
+                cb.checked = completed.has(cb.dataset.task);
+            });
+        }
+
+        function switchProfile(index) {
+            if (!Number.isInteger(index) || !profiles[index]) return;
+            activeIndex = index;
+            completed = profiles[index].done;
+            saveState();
+            syncInputs();
+            refresh();
+        }
+
+        // ---------- التفاعل ----------
+        function toggleDetails(index) {
+            const details = document.getElementById(`details-${index}`);
+            const arrow = document.getElementById(`arrow-${index}`);
+            const trigger = container.querySelector(`[data-action="toggle-details"][data-index="${index}"]`);
+            if (!details) return;
+
+            const willOpen = !openMonths.has(index);
+            if (willOpen) openMonths.add(index); else openMonths.delete(index);
+
+            details.classList.toggle('open', willOpen);
+            details.setAttribute('aria-hidden', String(!willOpen));
+            if (trigger) trigger.setAttribute('aria-expanded', String(willOpen));
+            if (arrow) arrow.style.transform = willOpen ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+        function toggleMonth(index) {
+            const tasks = allTasks[index];
+            if (!tasks) return;
+            const all = tasks.every(t => completed.has(t.id));
+            tasks.forEach(t => all ? completed.delete(t.id) : completed.add(t.id));
+            saveState();
+            syncInputs();
+            refresh();
+        }
+
+        function setTask(id, isDone) {
+            if (!validTaskIds.has(id)) return;
+            if (isDone) completed.add(id); else completed.delete(id);
+            saveState();
+            refresh();
+        }
+
+        container.addEventListener('change', (event) => {
+            const cb = event.target.closest('.task-check');
+            if (!cb) return;
+            setTask(cb.dataset.task, cb.checked);
+        });
+
+        container.addEventListener('click', (event) => {
+            const target = event.target.closest('[data-action]');
+            if (!target || !container.contains(target)) return;
+            const index = Number(target.dataset.index);
+            if (!Number.isInteger(index)) return;
+
+            if (target.dataset.action === 'toggle-details') toggleDetails(index);
+            if (target.dataset.action === 'toggle-month') toggleMonth(index);
+        });
+
+        profileSelect.addEventListener('change', () => {
+            switchProfile(Number(profileSelect.value));
+        });
+
+        newProfileBtn.addEventListener('click', () => {
+            const raw = window.prompt('اكتب اسم المتعلم الجديد:');
+            if (raw === null) return;
+            const name = raw.trim().slice(0, 30);
+            if (!name) { window.alert('الاسم فارغ.'); return; }
+            if (profiles.some(p => p.name === name)) { window.alert('يوجد متعلم بهذا الاسم بالفعل.'); return; }
+            profiles.push({ name, done: new Set() });
+            switchProfile(profiles.length - 1);
+        });
+
+        deleteProfileBtn.addEventListener('click', () => {
+            if (profiles.length <= 1) return;
+            if (!window.confirm(`حذف "${currentProfile().name}" وتقدمه نهائياً؟`)) return;
+            profiles.splice(activeIndex, 1);
+            activeIndex = Math.max(0, activeIndex - 1);
+            switchProfile(activeIndex);
+        });
+
+        resetBtn.addEventListener('click', () => {
+            if (!completed.size) return;
+            if (!window.confirm(`إلغاء تحديد جميع مهام "${currentProfile().name}" والبدء من جديد؟`)) return;
+            completed.clear();
+            saveState();
+            syncInputs();
+            refresh();
+        });
+
+        function setSyncMessage(text, ok) {
+            syncMsg.textContent = text;
+            syncMsg.className = 'text-xs ' + (ok ? 'text-emerald-600' : 'text-red-600');
+        }
+
+        copyCodeBtn.addEventListener('click', async () => {
+            let ok = false;
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(syncCodeOut.value);
+                    ok = true;
+                }
+            } catch (e) { /* جرّب الطريقة البديلة */ }
+            if (!ok) {
+                try {
+                    syncCodeOut.focus();
+                    syncCodeOut.select();
+                    ok = document.execCommand('copy');
+                } catch (e) { /* تجاهل */ }
+            }
+            setSyncMessage(ok ? 'تم نسخ الرمز ✅' : 'تعذّر النسخ التلقائي — حدّد الرمز وانسخه يدوياً.', ok);
+        });
+
+        importBtn.addEventListener('click', () => {
+            const decoded = decodeProgress(syncCodeIn.value);
+            if (!decoded) { setSyncMessage('رمز غير صالح. تأكد من نسخه كاملاً (يبدأ بـ v1-).', false); return; }
+            if (completed.size && !window.confirm(`سيستبدل هذا تقدم "${currentProfile().name}" الحالي. متابعة؟`)) return;
+            completed.clear();
+            decoded.forEach(id => completed.add(id));
+            saveState();
+            syncInputs();
+            refresh();
+            setSyncMessage(`تم استيراد ${decoded.size} مهمة إلى "${currentProfile().name}" ✅`, true);
+        });
+
+        renderTimeline();
+    </script>
+</body>
+</html>
